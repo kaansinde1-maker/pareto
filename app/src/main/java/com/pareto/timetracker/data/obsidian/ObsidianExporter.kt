@@ -13,9 +13,9 @@ import com.pareto.timetracker.domain.GoalType
 import com.pareto.timetracker.domain.Tag
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,6 +26,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.Executors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -41,7 +42,7 @@ sealed interface ObsidianSyncResult {
 /**
  * Veri havuzunu seçilen vault klasörüne yazar (tek yön: uygulama -> Obsidian).
  *
- * Tetikleyiciler: veritabanındaki havuz tabloları değişince (2 sn bekleyerek), uygulama açılırken ve menüden elle.
+ * Tetikleyiciler: veritabanındaki havuz tabloları değişince (5 sn bekleyerek), uygulama açılırken ve menüden elle.
  * İçeriği değişmeyen dosyalar yeniden yazılmaz (SHA-256 karşılaştırması + dosyanın varlık kontrolü).
  */
 @Singleton
@@ -53,7 +54,15 @@ class ObsidianExporter @Inject constructor(
 ) {
     private data class Request(val manual: Boolean, val force: Boolean)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Düşük öncelikli tek iş parçacığı: yazma işi (özellikle SAF sorguları) arayüzle CPU için yarışmasın.
+    private val scope = CoroutineScope(
+        SupervisorJob() + Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "obsidian-export").apply {
+                priority = Thread.MIN_PRIORITY
+                isDaemon = true
+            }
+        }.asCoroutineDispatcher(),
+    )
     private val requests = Channel<Request>(Channel.UNLIMITED)
     private val _manualResults = MutableSharedFlow<ObsidianSyncResult>(extraBufferCapacity = 1)
     private var started = false
@@ -305,7 +314,7 @@ class ObsidianExporter @Inject constructor(
         const val BASE_DIR = "80-20"
         const val DATA_DIR = "80-20/_veri"
         const val HASH_FILE = "obsidian_hashes.json"
-        const val DEBOUNCE_MS = 2_000L
+        const val DEBOUNCE_MS = 5_000L
 
         // Sağlayıcı dosya adına .txt/.md gibi uzantı eklemesin diye genel tür kullanılır.
         const val MIME = "application/octet-stream"

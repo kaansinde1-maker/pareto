@@ -13,10 +13,18 @@ enum class EndReason {
 
     /** Çalışan kategori arşivlenirken oturum kaydedildi. */
     ARCHIVED,
+
+    /** Timer'sız, sonradan elle girilen kayıt. */
+    MANUAL_ENTRY,
 }
 
-/** Timer'ın nereden başlatıldığı. Şimdilik sadece kart; ileride widget eklenebilir (şema değişmez). */
-enum class StartSource { CARD }
+/** Oturumun nereden geldiği. Kart, elle giriş; ileride widget eklenebilir (şema değişmez). */
+enum class StartSource {
+    CARD,
+
+    /** Sonradan elle girilen kayıt (Geçmiş ekranı). */
+    MANUAL_ENTRY,
+}
 
 /** Olay günlüğündeki olay türleri. Ayrıntılar docs/VERI_HAVUZU.md içinde. */
 enum class EventType {
@@ -29,4 +37,6 @@ enum class EventType {
     GOAL_DELETED,
     SESSION_CANCELLED,
     SESSION_DISCARDED,
+    SESSION_ADDED_MANUALLY,
+    SESSION_DELETED,
 }

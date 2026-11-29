@@ -1,21 +1,15 @@
 package com.pareto.timetracker.ui.home
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,7 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,6 +35,8 @@ import com.pareto.timetracker.domain.CategoryPalette
 import com.pareto.timetracker.ui.common.durationText
 import com.pareto.timetracker.ui.common.formatClock
 import kotlinx.coroutines.delay
+
+private val STRIP_WIDTH = 6.dp
 
 /**
  * Kategori kartı: sol renk şeridi, ad, etiket, bugünkü süre.
@@ -69,15 +68,11 @@ fun CategoryCard(
         border = if (running) BorderStroke(2.dp, accent) else null,
     ) {
         Row(
-            modifier = Modifier.height(IntrinsicSize.Min),
+            modifier = Modifier
+                .drawBehind { drawRect(color = accent, size = Size(STRIP_WIDTH.toPx(), size.height)) }
+                .padding(start = STRIP_WIDTH),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(6.dp)
-                    .fillMaxHeight()
-                    .background(accent),
-            )
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -128,7 +123,7 @@ fun CategoryCard(
                             )
                         }
                         Icon(
-                            imageVector = Icons.Filled.Stop,
+                            painter = painterResource(R.drawable.ic_stop),
                             contentDescription = stringResource(R.string.desc_stop_timer),
                         )
                     }

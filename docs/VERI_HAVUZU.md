@@ -18,8 +18,8 @@ Genel ilkeler:
 | id, category_id | |
 | uuid | benzersiz kayıt kimliği |
 | started_at, ended_at | oturum süresi (>= 10 sn olanlar kaydedilir) |
-| end_reason | MANUAL_STOP, SWITCHED, NOTIFICATION_STOP, ARCHIVED |
-| start_source | CARD (ileride WIDGET) |
+| end_reason | MANUAL_STOP, SWITCHED, NOTIFICATION_STOP, ARCHIVED, MANUAL_ENTRY (sonradan elle girilen) |
+| start_source | CARD, MANUAL_ENTRY (Geçmiş ekranından sonradan girilen); ileride WIDGET |
 | focus_rating | 1–5 veya boş (sorulmadı / dokunulmadı) |
 | category_name, category_tag, category_color_index | oturum anındaki kategori görüntüsü |
 | tz_offset_seconds | oturum başlangıcındaki UTC ofseti |
@@ -40,6 +40,8 @@ Odak puanı yalnızca uygulama içinden durdurulan ve en az 5 dakika süren otur
 | GOAL_DELETED | silinen hedefin alanları |
 | SESSION_CANCELLED | `{started_at, ended_at, duration_ms}` (kullanıcı çalışan süreyi "Süreyi sil" ile sildi) |
 | SESSION_DISCARDED | `{started_at, ended_at, duration_ms, end_reason}` (10 sn altı) |
+| SESSION_ADDED_MANUALLY | `{session_uuid, started_at, ended_at}` (Geçmiş ekranından elle eklendi) |
+| SESSION_DELETED | `{session_uuid, started_at, ended_at, start_source, end_reason, focus_rating}` (Geçmiş ekranından silindi) |
 
 `goal_id` bilerek yabancı anahtar değildir: hedef silinse de olayı kalır.
 
@@ -52,6 +54,9 @@ Odak puanı yalnızca uygulama içinden durdurulan ve en az 5 dakika süren otur
 - Dondurma; uygulama açılışında ve hedef değişikliklerinden, etiket değişiminden, arşivleme/geri yüklemeden
   hemen önce çalışır, böylece geçmiş günler eski tanımla kalır.
 - Haftalık ve aylık hedefler bu tabloya yazılmaz.
+- Geçmişe kayıt eklenince veya silinince etkilenen günlerin ZATEN dondurulmuş satırları güncel oturumlarla yeniden
+  hesaplanır (`actual_seconds`, `achieved`, `frozen_at`); hedef tanımı satırın kendisinden alınır, yani hedef sonradan
+  değişmiş olsa bile o günkü tanım korunur.
 
 ### pool_meta (anahtar-değer)
 `device_id` (rastgele, bir kez), `first_run_at`, `device_model`, `android_version`, `app_version`, `pool_schema_version`.
@@ -65,7 +70,7 @@ Grafik ekranı ⋮ menüsünden vault klasörü seçilince uygulama, seçilen kl
 - `80-20/_veri/*.csv`: oturumlar, olaylar, günlük hedef durumu, kategoriler, hedefler, cihaz
 - `80-20/_veri/SEMA.md`: Obsidian içinde okunabilen veri sözlüğü (kaynak: `res/raw/veri_sema.md`)
 
-Veri değişince (2 sn bekleyerek) ve uygulama açılırken otomatik, ayrıca menüden elle yazılır. İçeriği değişmeyen
+Veri değişince (5 sn bekleyerek) ve uygulama açılırken otomatik, ayrıca menüden elle yazılır. İçeriği değişmeyen
 dosyalar yeniden yazılmaz (SHA-256 karşılaştırması); "Obsidian’ı baştan yaz" hepsini zorla yeniden yazar.
 
 Grafik ekranındaki "Verileri dışa aktar" aynı `oturumlar.csv` biçimini (PoolCsv.sessions) tek dosya olarak yazar.

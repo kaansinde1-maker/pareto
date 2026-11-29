@@ -22,6 +22,13 @@ interface DailyGoalStatusDao {
 
     @Query("SELECT MAX(day) FROM daily_goal_status WHERE goal_id = :goalId")
     suspend fun lastDay(goalId: Long): String?
+
+    @Query("SELECT * FROM daily_goal_status WHERE day = :day")
+    suspend fun getByDay(day: String): List<DailyGoalStatusEntity>
+
+    /** Mevcut satırın üzerine yazar ((day, goal_id) benzersiz anahtarı çakışınca eskisi değişir). */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(rows: List<DailyGoalStatusEntity>)
 }
 
 @Dao

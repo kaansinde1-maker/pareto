@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.room.withTransaction
 import com.pareto.timetracker.data.db.AppDatabase
 import com.pareto.timetracker.data.db.CategoryDao
+import com.pareto.timetracker.data.db.CategoryEntity
 import com.pareto.timetracker.data.db.DailyGoalStatusDao
 import com.pareto.timetracker.data.db.DailyGoalStatusEntity
 import com.pareto.timetracker.data.db.GoalDao
@@ -12,6 +13,7 @@ import com.pareto.timetracker.data.db.PoolMetaEntity
 import com.pareto.timetracker.data.db.SessionDao
 import com.pareto.timetracker.domain.GoalPeriod
 import com.pareto.timetracker.domain.GoalType
+import com.pareto.timetracker.domain.Tag
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -81,12 +83,7 @@ class PoolRepository @Inject constructor(
                         val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                         sessionDao.getDurationsByCategory(from, to).associate { it.categoryId to it.durationMs }
                     }
-                    val actualMs = if (goal.categoryId != null) {
-                        byCategory[goal.categoryId] ?: 0L
-                    } else {
-                        byCategory.filterKeys { categories[it]?.tag == goal.tag }.values.sum()
-                    }
-                    val actualSeconds = actualMs / 1000
+                    val actualSeconds = computeActualSeconds(goal.categoryId, goal.tag, byCategory, categories)
                     rows += DailyGoalStatusEntity(
                         day = day.toString(),
                         goalId = goal.id,
@@ -108,6 +105,60 @@ class PoolRepository @Inject constructor(
             }
             if (rows.isNotEmpty()) db.withTransaction { statusDao.insertAll(rows) }
         }
+    }
+
+    /**
+     * Geçmişe kayıt eklenince/silinince: [fromMs, toMs) ile kesişen günlerin ZATEN dondurulmuş hedef durumlarını
+     * güncel oturumlarla yeniden hesaplar. Hedef tanımı (süre, tip, kapsam) satırın kendisinden alınır, yani hedef
+     * sonradan değiştirilmiş olsa bile o günkü tanım korunur. Dondurulmamış (bugün) günler zaten canlı hesaplanır.
+     */
+    suspend fun refreshFrozenDays(fromMs: Long, toMs: Long) {
+        freezeMutex.withLock {
+            val zone = ZoneId.systemDefault()
+            var day = Instant.ofEpochMilli(fromMs).atZone(zone).toLocalDate()
+            val lastDay = Instant.ofEpochMilli(maxOf(toMs - 1, fromMs)).atZone(zone).toLocalDate()
+            val categories = categoryDao.getAll().associateBy { it.id }
+            val refreshedAt = System.currentTimeMillis()
+            val updated = mutableListOf<DailyGoalStatusEntity>()
+
+            while (!day.isAfter(lastDay)) {
+                val rows = statusDao.getByDay(day.toString())
+                if (rows.isNotEmpty()) {
+                    val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
+                    val to = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                    val byCategory = sessionDao.getDurationsByCategory(from, to)
+                        .associate { it.categoryId to it.durationMs }
+                    rows.forEach { row ->
+                        val actualSeconds = computeActualSeconds(row.categoryId, row.tag, byCategory, categories)
+                        updated += row.copy(
+                            actualSeconds = actualSeconds,
+                            achieved = when (row.goalType) {
+                                GoalType.MIN -> actualSeconds >= row.targetSeconds
+                                GoalType.MAX -> actualSeconds <= row.targetSeconds
+                            },
+                            frozenAt = refreshedAt,
+                        )
+                    }
+                }
+                day = day.plusDays(1)
+            }
+            if (updated.isNotEmpty()) db.withTransaction { statusDao.upsertAll(updated) }
+        }
+    }
+
+    /** Kategori kapsamında o kategorinin, etiket kapsamında o etiketin GÜNCEL kategorilerinin toplamı (saniye). */
+    private fun computeActualSeconds(
+        categoryId: Long?,
+        tag: Tag?,
+        byCategory: Map<Long, Long>,
+        categories: Map<Long, CategoryEntity>,
+    ): Long {
+        val ms = if (categoryId != null) {
+            byCategory[categoryId] ?: 0L
+        } else {
+            byCategory.filterKeys { categories[it]?.tag == tag }.values.sum()
+        }
+        return ms / 1000
     }
 
     private companion object {

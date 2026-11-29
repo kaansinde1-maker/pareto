@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Update
 import com.pareto.timetracker.domain.GoalPeriod
 import com.pareto.timetracker.domain.GoalType
+import com.pareto.timetracker.domain.StartSource
+import com.pareto.timetracker.domain.Tag
 import kotlinx.coroutines.flow.Flow
 
 /** Bir kategorinin seçilen aralığa kırpılmış toplam süresi. */
@@ -70,7 +72,58 @@ interface SessionDao {
 
     @Query("UPDATE sessions SET focus_rating = :rating WHERE id = :sessionId")
     suspend fun setFocusRating(sessionId: Long, rating: Int?)
+
+    @Query("SELECT * FROM sessions WHERE id = :id")
+    suspend fun getById(id: Long): SessionEntity?
+
+    @Query("DELETE FROM sessions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    /** [from, to) ile kesişen oturumlar (Geçmiş listesi). */
+    @Query(HISTORY_ROWS_QUERY)
+    fun observeInRange(from: Long, to: Long): Flow<List<HistoryRow>>
+
+    /** [observeInRange] ile aynı sorgu, tek seferlik (çakışma kontrolü). */
+    @Query(HISTORY_ROWS_QUERY)
+    suspend fun getInRange(from: Long, to: Long): List<HistoryRow>
+
+    /** Bir kategoride en son girilen oturum (kaynağa göre). */
+    @Query("SELECT * FROM sessions WHERE category_id = :categoryId AND start_source = :source ORDER BY id DESC LIMIT 1")
+    suspend fun lastByCategoryAndSource(categoryId: Long, source: StartSource): SessionEntity?
+
+    /** Herhangi bir kategoride en son girilen oturum (kaynağa göre). */
+    @Query("SELECT * FROM sessions WHERE start_source = :source ORDER BY id DESC LIMIT 1")
+    suspend fun lastBySource(source: StartSource): SessionEntity?
 }
+
+/** Geçmiş listesindeki bir oturum (kategorinin GÜNCEL ad/etiketi/rengiyle). */
+data class HistoryRow(
+    val sessionId: Long,
+    val categoryId: Long,
+    val startedAt: Long,
+    val endedAt: Long,
+    val startSource: StartSource,
+    val focusRating: Int?,
+    val categoryName: String,
+    val tag: Tag,
+    val colorIndex: Int,
+)
+
+internal const val HISTORY_ROWS_QUERY = """
+    SELECT s.id AS sessionId,
+           s.category_id AS categoryId,
+           s.started_at AS startedAt,
+           s.ended_at AS endedAt,
+           s.start_source AS startSource,
+           s.focus_rating AS focusRating,
+           c.name AS categoryName,
+           c.tag AS tag,
+           c.color_index AS colorIndex
+    FROM sessions s
+    INNER JOIN categories c ON c.id = s.category_id
+    WHERE s.ended_at > :from AND s.started_at < :to
+    ORDER BY s.started_at ASC, s.id ASC
+"""
 
 internal const val DURATIONS_BY_CATEGORY_QUERY = """
     SELECT category_id AS categoryId,
